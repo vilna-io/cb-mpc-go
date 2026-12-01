@@ -9,7 +9,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 CB_MPC_DIR="$REPO_ROOT/cb-mpc"
 
 BUILD_TYPE="${1:-Release}"
-CBMPC_OPENSSL_ROOT="${CBMPC_OPENSSL_ROOT:-/usr/local/opt/openssl@3.6.1}"
+CBMPC_OPENSSL_ROOT="${CBMPC_OPENSSL_ROOT:-/usr/local/opt/openssl@3.6.5}"
 export CBMPC_OPENSSL_ROOT
 
 echo "Building cb-mpc C++ library (BUILD_TYPE=$BUILD_TYPE)..."
@@ -22,7 +22,7 @@ if [ ! -f "vendors/secp256k1/include/secp256k1.h" ]; then
     git submodule update --init --recursive
 fi
 
-# Build OpenSSL if missing on macOS (cb-mpc default expects 3.6.1 layout).
+# Build OpenSSL if missing on macOS.
 if [[ "${OSTYPE:-}" == "darwin"* ]] && [ ! -f "$CBMPC_OPENSSL_ROOT/lib/libcrypto.a" ]; then
     echo "OpenSSL static library not found at $CBMPC_OPENSSL_ROOT, building..."
     if [[ $(uname -m) == "arm64" ]]; then
@@ -31,6 +31,8 @@ if [[ "${OSTYPE:-}" == "darwin"* ]] && [ ! -f "$CBMPC_OPENSSL_ROOT/lib/libcrypto
         bash "$REPO_ROOT/scripts/openssl/build-static-openssl-macos.sh"
     fi
 fi
+
+bash "$SCRIPT_DIR/prepare_native.sh"
 
 # Build cb-mpc library
 echo "Building cb-mpc library..."

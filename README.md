@@ -47,9 +47,9 @@ Project policies:
 
 - Go 1.25+
 - CMake + C++17 toolchain
-- `cb-mpc` submodule checked out at upstream tag `v0.2.1` (this repo vendors it as a submodule)
+- `cb-mpc` submodule checked out at upstream tag `v0.2.2` (this repo vendors it as a submodule)
 - Git LFS if you want the upstream PDF specifications/docs shipped in the `cb-mpc` submodule
-- OpenSSL/toolchain setup required by the pinned `cb-mpc` revision (see `cb-mpc/README.md`; `v0.2.1` uses the OpenSSL 3.6.1 flow)
+- OpenSSL 3.6.5 built with `scripts/openssl/`; the build applies the included BN compatibility patch to the pinned `cb-mpc` revision
 
 ## Versioning And Compatibility
 
@@ -72,12 +72,13 @@ Current compatibility baseline:
 
 | `cb-mpc-go` | `cb-mpc` | Notes |
 | --- | --- | --- |
+| Unreleased | `v0.2.2` | Uses public install artifacts with OpenSSL 3.6.5 and the included BN compatibility patch |
 | `v0.1.0-beta` | `v0.2.1` | Uses only public install artifacts and follows the OpenSSL 3.6.1 flow required by `cb-mpc v0.2.1` |
 
 ## Build and Test
 
 ```bash
-# Initialize the pinned cb-mpc v0.2.1 submodule
+# Initialize the pinned cb-mpc v0.2.2 submodule
 make deps
 
 # Build cb-mpc + public install, then Go code
@@ -170,7 +171,7 @@ Homebrew-style macOS location. On Linux or other layouts, set
 OpenSSL setup used in CI under `.github/workflows/ci.yml` and `scripts/openssl/`.
 
 This repository intentionally pins the underlying `cb-mpc` submodule to the
-tested upstream `v0.2.1` release instead of following a floating branch.
+tested upstream `v0.2.2` release instead of following a floating branch.
 
 All Go commands should run through `scripts/go_with_cpp.sh` (the Makefile already does this) so `CGO_CFLAGS` and `CGO_LDFLAGS` point at:
 

@@ -1,11 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 
-OPENSSL_VERSION="3.6.1"
+OPENSSL_VERSION="3.6.5"
 OPENSSL_PREFIX="${CBMPC_OPENSSL_ROOT:-/usr/local/opt/openssl@${OPENSSL_VERSION}}"
 TARBALL="openssl-${OPENSSL_VERSION}.tar.gz"
 URL="https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_VERSION}/${TARBALL}"
-EXPECTED_SHA256="b1bfedcd5b289ff22aee87c9d600f515767ebf45f77168cb6d64f231f518a82e"
+EXPECTED_SHA256="a2157c2830efdec3788939b00c9b0638306d3f0bbb76dc4832ee503bb397df98"
 
 # Prefer upstream Clang if available (matches cb-mpc recommendation) and default the
 # deployment target to 16.0 unless the caller overrides it.

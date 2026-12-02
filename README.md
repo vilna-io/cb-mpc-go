@@ -49,7 +49,7 @@ Project policies:
 - CMake + C++17 toolchain
 - `cb-mpc` submodule checked out at upstream tag `v0.2.2` (this repo vendors it as a submodule)
 - Git LFS if you want the upstream PDF specifications/docs shipped in the `cb-mpc` submodule
-- OpenSSL 3.6.5 built with `scripts/openssl/`; the build applies the included BN compatibility patch to the pinned `cb-mpc` revision
+- OpenSSL 3.5.10 built with `scripts/openssl/`; the build applies the included BN compatibility patch to the pinned `cb-mpc` revision
 
 ## Versioning And Compatibility
 
@@ -72,7 +72,7 @@ Current compatibility baseline:
 
 | `cb-mpc-go` | `cb-mpc` | Notes |
 | --- | --- | --- |
-| Unreleased | `v0.2.2` | Uses public install artifacts with OpenSSL 3.6.5 and the included BN compatibility patch |
+| Unreleased | `v0.2.2` | Uses public install artifacts with OpenSSL 3.5.10 and the included BN compatibility patch |
 | `v0.1.0-beta` | `v0.2.1` | Uses only public install artifacts and follows the OpenSSL 3.6.1 flow required by `cb-mpc v0.2.1` |
 
 ## Build and Test

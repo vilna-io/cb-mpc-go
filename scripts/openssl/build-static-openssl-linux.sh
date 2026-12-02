@@ -1,11 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 
-OPENSSL_VERSION="3.6.5"
+OPENSSL_VERSION="3.5.10"
 OPENSSL_PREFIX="${CBMPC_OPENSSL_ROOT:-/usr/local/opt/openssl@${OPENSSL_VERSION}}"
 TARBALL="openssl-${OPENSSL_VERSION}.tar.gz"
 URL="https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_VERSION}/${TARBALL}"
-EXPECTED_SHA256="a2157c2830efdec3788939b00c9b0638306d3f0bbb76dc4832ee503bb397df98"
+EXPECTED_SHA256="809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
 
 if ! command -v sha256sum >/dev/null 2>&1; then
   echo "ERROR: sha256sum not found (install coreutils)." >&2

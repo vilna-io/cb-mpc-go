@@ -9,7 +9,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 CB_MPC_DIR="$REPO_ROOT/cb-mpc"
 
 BUILD_TYPE="${1:-Release}"
-CBMPC_OPENSSL_ROOT="${CBMPC_OPENSSL_ROOT:-/usr/local/opt/openssl@3.6.5}"
+CBMPC_OPENSSL_ROOT="${CBMPC_OPENSSL_ROOT:-/usr/local/opt/openssl@3.5.10}"
 export CBMPC_OPENSSL_ROOT
 
 echo "Building cb-mpc C++ library (BUILD_TYPE=$BUILD_TYPE)..."

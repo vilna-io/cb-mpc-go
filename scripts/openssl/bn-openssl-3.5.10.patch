@@ -1,0 +1,31 @@
+diff --git a/include-internal/cbmpc/internal/crypto/base_bn.h b/include-internal/cbmpc/internal/crypto/base_bn.h
+index ec1ffe9..8ca032f 100644
+--- a/include-internal/cbmpc/internal/crypto/base_bn.h
++++ b/include-internal/cbmpc/internal/crypto/base_bn.h
+@@ -7,8 +7,8 @@
+ 
+ #include <cbmpc/core/buf.h>
+ 
+-#if OPENSSL_VERSION_MAJOR != 3 || OPENSSL_VERSION_MINOR != 6 || OPENSSL_VERSION_PATCH != 4
+-#error "cb-mpc copied OpenSSL BN internals require OpenSSL 3.6.4"
++#if OPENSSL_VERSION_MAJOR != 3 || OPENSSL_VERSION_MINOR != 5 || OPENSSL_VERSION_PATCH != 10
++#error "cb-mpc copied OpenSSL BN internals require OpenSSL 3.5.10"
+ #endif
+ 
+ struct bignum_st {
+@@ -22,6 +22,7 @@ struct bignum_st {
+ };
+ 
+ struct bn_mont_ctx_st {
++  int ri;        /* number of bits in R */
+   BIGNUM RR;      /* used to convert to montgomery form,
+                      possibly zero-padded */
+   BIGNUM N;       /* The modulus */
+@@ -30,7 +31,6 @@ struct bn_mont_ctx_st {
+   BN_ULONG n0[2]; /* least significant word(s) of Ni; (type
+                    * changed with 0.9.9, was "BN_ULONG n0;"
+                    * before) */
+-  int ri;         /* number of bits in R */
+   int flags;
+ };
+ 

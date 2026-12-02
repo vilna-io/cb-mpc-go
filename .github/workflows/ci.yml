@@ -58,9 +58,7 @@ jobs:
           path: |
             cb-mpc/build
             cb-mpc/lib
-          key: cbmpc-${{ runner.os }}-${{ runner.arch }}-${{ steps.cbmpc.outputs.rev }}
-          restore-keys: |
-            cbmpc-${{ runner.os }}-${{ runner.arch }}-
+          key: cbmpc-${{ runner.os }}-${{ runner.arch }}-${{ steps.cbmpc.outputs.rev }}-${{ hashFiles('scripts/openssl/**') }}
 
       - name: Install build dependencies
         run: |
@@ -78,9 +76,9 @@ jobs:
         run: |
           sudo bash scripts/openssl/build-static-openssl-linux.sh
           sudo mkdir -p /usr/local/lib64 /usr/local/lib /usr/local/include
-          sudo ln -sf /usr/local/opt/openssl@3.6.5/lib64/libcrypto.a /usr/local/lib64/libcrypto.a
-          sudo ln -sf /usr/local/opt/openssl@3.6.5/lib64/libcrypto.a /usr/local/lib/libcrypto.a
-          sudo ln -sf /usr/local/opt/openssl@3.6.5/include/openssl /usr/local/include/openssl
+          sudo ln -sf /usr/local/opt/openssl@3.5.10/lib64/libcrypto.a /usr/local/lib64/libcrypto.a
+          sudo ln -sf /usr/local/opt/openssl@3.5.10/lib64/libcrypto.a /usr/local/lib/libcrypto.a
+          sudo ln -sf /usr/local/opt/openssl@3.5.10/include/openssl /usr/local/include/openssl
 
       - name: Run golangci-lint
         run: make lint
@@ -121,9 +119,7 @@ jobs:
           path: |
             cb-mpc/build
             cb-mpc/lib
-          key: cbmpc-${{ runner.os }}-${{ runner.arch }}-${{ steps.cbmpc.outputs.rev }}
-          restore-keys: |
-            cbmpc-${{ runner.os }}-${{ runner.arch }}-
+          key: cbmpc-${{ runner.os }}-${{ runner.arch }}-${{ steps.cbmpc.outputs.rev }}-${{ hashFiles('scripts/openssl/**') }}
 
       - name: Install build dependencies
         run: |
@@ -141,9 +137,9 @@ jobs:
         run: |
           sudo bash scripts/openssl/build-static-openssl-linux.sh
           sudo mkdir -p /usr/local/lib64 /usr/local/lib /usr/local/include
-          sudo ln -sf /usr/local/opt/openssl@3.6.5/lib64/libcrypto.a /usr/local/lib64/libcrypto.a
-          sudo ln -sf /usr/local/opt/openssl@3.6.5/lib64/libcrypto.a /usr/local/lib/libcrypto.a
-          sudo ln -sf /usr/local/opt/openssl@3.6.5/include/openssl /usr/local/include/openssl
+          sudo ln -sf /usr/local/opt/openssl@3.5.10/lib64/libcrypto.a /usr/local/lib64/libcrypto.a
+          sudo ln -sf /usr/local/opt/openssl@3.5.10/lib64/libcrypto.a /usr/local/lib/libcrypto.a
+          sudo ln -sf /usr/local/opt/openssl@3.5.10/include/openssl /usr/local/include/openssl
 
       - name: Run govulncheck
         run: make vulncheck
@@ -184,11 +180,7 @@ jobs:
           path: |
             cb-mpc/build
             cb-mpc/lib
-          key: cbmpc-sanitize-go-${{ runner.os }}-${{ runner.arch }}-${{ steps.cbmpc.outputs.rev }}
-          restore-keys: |
-            cbmpc-sanitize-go-${{ runner.os }}-${{ runner.arch }}-
-            cbmpc-${{ runner.os }}-${{ runner.arch }}-${{ steps.cbmpc.outputs.rev }}
-            cbmpc-${{ runner.os }}-${{ runner.arch }}-
+          key: cbmpc-sanitize-go-${{ runner.os }}-${{ runner.arch }}-${{ steps.cbmpc.outputs.rev }}-${{ hashFiles('scripts/openssl/**') }}
 
       - name: Install build dependencies
         run: |
@@ -206,9 +198,9 @@ jobs:
         run: |
           sudo bash scripts/openssl/build-static-openssl-linux.sh
           sudo mkdir -p /usr/local/lib64 /usr/local/lib /usr/local/include
-          sudo ln -sf /usr/local/opt/openssl@3.6.5/lib64/libcrypto.a /usr/local/lib64/libcrypto.a
-          sudo ln -sf /usr/local/opt/openssl@3.6.5/lib64/libcrypto.a /usr/local/lib/libcrypto.a
-          sudo ln -sf /usr/local/opt/openssl@3.6.5/include/openssl /usr/local/include/openssl
+          sudo ln -sf /usr/local/opt/openssl@3.5.10/lib64/libcrypto.a /usr/local/lib64/libcrypto.a
+          sudo ln -sf /usr/local/opt/openssl@3.5.10/lib64/libcrypto.a /usr/local/lib/libcrypto.a
+          sudo ln -sf /usr/local/opt/openssl@3.5.10/include/openssl /usr/local/include/openssl
 
       - name: Run sanitized CGO boundary tests
         run: make sanitize-go
@@ -255,9 +247,7 @@ jobs:
           path: |
             cb-mpc/build
             cb-mpc/lib
-          key: cbmpc-${{ runner.os }}-${{ runner.arch }}-${{ steps.cbmpc.outputs.rev }}
-          restore-keys: |
-            cbmpc-${{ runner.os }}-${{ runner.arch }}-
+          key: cbmpc-${{ runner.os }}-${{ runner.arch }}-${{ steps.cbmpc.outputs.rev }}-${{ hashFiles('scripts/openssl/**') }}
 
       - name: Install build dependencies (Linux)
         if: runner.os == 'Linux'
@@ -293,9 +283,9 @@ jobs:
         run: |
           sudo bash scripts/openssl/build-static-openssl-linux.sh
           sudo mkdir -p /usr/local/lib64 /usr/local/lib /usr/local/include
-          sudo ln -sf /usr/local/opt/openssl@3.6.5/lib64/libcrypto.a /usr/local/lib64/libcrypto.a
-          sudo ln -sf /usr/local/opt/openssl@3.6.5/lib64/libcrypto.a /usr/local/lib/libcrypto.a
-          sudo ln -sf /usr/local/opt/openssl@3.6.5/include/openssl /usr/local/include/openssl
+          sudo ln -sf /usr/local/opt/openssl@3.5.10/lib64/libcrypto.a /usr/local/lib64/libcrypto.a
+          sudo ln -sf /usr/local/opt/openssl@3.5.10/lib64/libcrypto.a /usr/local/lib/libcrypto.a
+          sudo ln -sf /usr/local/opt/openssl@3.5.10/include/openssl /usr/local/include/openssl
 
       - name: Run Go tests (builds cb-mpc public install as needed)
         run: make test

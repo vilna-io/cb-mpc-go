@@ -51,9 +51,7 @@ jobs:
           path: |
             cb-mpc/build
             cb-mpc/lib
-          key: codeql-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.cbmpc.outputs.rev }}
-          restore-keys: |
-            codeql-build-${{ runner.os }}-${{ runner.arch }}-
+          key: codeql-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.cbmpc.outputs.rev }}-${{ hashFiles('scripts/openssl/**') }}
 
       - name: Install build dependencies
         run: |
@@ -74,9 +72,9 @@ jobs:
         run: |
           sudo bash scripts/openssl/build-static-openssl-linux.sh
           sudo mkdir -p /usr/local/lib64 /usr/local/lib /usr/local/include
-          sudo ln -sf /usr/local/opt/openssl@3.6.5/lib64/libcrypto.a /usr/local/lib64/libcrypto.a
-          sudo ln -sf /usr/local/opt/openssl@3.6.5/lib64/libcrypto.a /usr/local/lib/libcrypto.a
-          sudo ln -sf /usr/local/opt/openssl@3.6.5/include/openssl /usr/local/include/openssl
+          sudo ln -sf /usr/local/opt/openssl@3.5.10/lib64/libcrypto.a /usr/local/lib64/libcrypto.a
+          sudo ln -sf /usr/local/opt/openssl@3.5.10/lib64/libcrypto.a /usr/local/lib/libcrypto.a
+          sudo ln -sf /usr/local/opt/openssl@3.5.10/include/openssl /usr/local/include/openssl
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@42213152a85ae7569bdb6bec7bcd74cd691bfe41 # v3.30.9

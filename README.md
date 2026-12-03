@@ -45,7 +45,7 @@ Project policies:
 
 ## Requirements
 
-- Go 1.25+
+- Go 1.25.8+ for consumers; CI/build qualification uses Go 1.27.4
 - CMake + C++17 toolchain
 - `cb-mpc` submodule checked out at upstream tag `v0.2.1` (this repo vendors it as a submodule)
 - Git LFS if you want the upstream PDF specifications/docs shipped in the `cb-mpc` submodule
@@ -75,6 +75,17 @@ Current compatibility baseline:
 | `v0.1.0-beta` | `v0.2.1` | Uses only public install artifacts and follows the OpenSSL 3.6.1 flow required by `cb-mpc v0.2.1` |
 
 ## Build and Test
+
+The root and isolated web demo retain `go 1.25.8` as their consumer minimum.
+CI and CodeQL select Go 1.27.4 explicitly rather than deriving the build
+toolchain from that minimum. For equivalent local checks, select Go 1.27.4
+(for example, `GOTOOLCHAIN=go1.27.4 make test`). `make vulncheck` also selects
+Go 1.27.4 by default; its toolchain can be overridden with
+`GOVULNCHECK_GOTOOLCHAIN`. Lint and vulnerability checks pin golangci-lint
+v2.15.0 and govulncheck v1.10.0 independently of the consumer module graph.
+Qualification at the consumer minimum must use Go 1.25.8 with automatic
+toolchain switching disabled; newer build tools do not establish minimum-version
+compatibility.
 
 ```bash
 # Initialize the pinned cb-mpc v0.2.1 submodule

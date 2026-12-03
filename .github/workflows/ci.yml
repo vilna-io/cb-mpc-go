@@ -18,8 +18,8 @@ permissions:
   contents: read
 
 env:
-  GOLANGCI_LINT_VERSION: v2.11.4
-  GOVULNCHECK_VERSION: v1.1.4
+  GOLANGCI_LINT_VERSION: v2.15.0
+  GOVULNCHECK_VERSION: v1.10.0
 
 jobs:
   lint:
@@ -41,7 +41,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version-file: go.mod
+          go-version: '1.27.4'
           cache: true
 
       - name: Verify Go modules
@@ -104,7 +104,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version-file: go.mod
+          go-version: '1.27.4'
           cache: true
 
       - name: Verify Go modules
@@ -167,7 +167,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version-file: go.mod
+          go-version: '1.27.4'
           cache: true
 
       - name: Verify Go modules
@@ -238,7 +238,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version-file: go.mod
+          go-version: '1.27.4'
           cache: true
 
       - name: Verify Go modules

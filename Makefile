@@ -19,11 +19,10 @@ DEMO_ECDSA_MP_AC_WEB_STATE_DIR ?= demos/ecdsa_mp_ac_web/tmp/state
 DEMO_ECDSA_MP_AC_WEB_MODULE_DIR := demos/ecdsa_mp_ac_web
 DEMO_TDH2_CERT_DIR := demos/tmp/certs/tdh2_mtls
 DEMO_TDH2_ADDRS ?= auto
-GOLANGCI_LINT_VERSION ?= v2.11.4
+GOLANGCI_LINT_VERSION ?= v2.15.0
 GOLANGCI_LINT_BIN := $(CURDIR)/bin/golangci-lint
-GOVULNCHECK_VERSION ?= v1.1.4
-REPO_GO_VERSION := $(shell awk '/^go / {print $$2; exit}' go.mod)
-GOVULNCHECK_GOTOOLCHAIN ?= go$(REPO_GO_VERSION)+auto
+GOVULNCHECK_VERSION ?= v1.10.0
+GOVULNCHECK_GOTOOLCHAIN ?= go1.27.4
 
 help:
 	@echo "Available targets:"

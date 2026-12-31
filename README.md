@@ -35,8 +35,8 @@ Project policies:
 ## Supported Protocols
 
 - ECDSA 2PC: DKG, refresh, sign, key/public-share helpers
-- ECDSA MP: additive + access-structure variants
-- EdDSA 2PC/MP: additive + access-structure variants
+- ECDSA MP: additive + access-structure variants, change of access structure
+- EdDSA 2PC/MP: additive + access-structure variants, MP change of access structure
 - Schnorr 2PC/MP: additive + access-structure variants, x-only pubkey extract
 - TDH2: DKG, encrypt/verify, partial decrypt, combine (additive + AC)
 - PVE / PVE Batch / PVE AC: encrypt/verify/decrypt + helper constructors for
@@ -250,6 +250,8 @@ Looking for concise multi-party usage patterns?
   and PVE flows end-to-end through the public API.
 - `pkg/mpc/ac_flows_test.go` covers access-structure ECDSA-MP, EdDSA-MP,
   Schnorr-MP, and TDH2 flows through the public API.
+- `pkg/mpc/change_ac_test.go` covers moving ECDSA-MP and EdDSA-MP keys to a new
+  access structure, including replaced, retiring and reused party names.
 - `pkg/mpc/protocol_gap_test.go` exercises additional refresh and helper paths
   that are useful when mapping Go calls back to the public C API families.
 - `examples/eddsa_mp_backup` is the smallest runnable MP example in `examples/`

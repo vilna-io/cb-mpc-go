@@ -63,6 +63,17 @@ func TestChangeACAcrossProcesses(t *testing.T) {
 		ctx := testContext(t)
 		outputs := make([]bytes.Buffer, len(jobNames))
 		cmds := make([]*exec.Cmd, len(jobNames))
+		waited := make([]bool, len(jobNames))
+		// Registered after t.TempDir, so it runs first: no child is still
+		// running when the directory is removed.
+		t.Cleanup(func() {
+			for i, cmd := range cmds {
+				if cmd != nil && !waited[i] {
+					_ = cmd.Process.Kill()
+					_ = cmd.Wait()
+				}
+			}
+		})
 		configs := make([]changeACChildConfig, len(jobNames))
 		for i, name := range jobNames {
 			configs[i] = changeACChildConfig{
@@ -97,7 +108,9 @@ func TestChangeACAcrossProcesses(t *testing.T) {
 			cmds[i] = cmd
 		}
 		for i, cmd := range cmds {
-			if err := cmd.Wait(); err != nil {
+			err := cmd.Wait()
+			waited[i] = true
+			if err != nil {
 				t.Fatalf("party %d process: %v\n%s", i, err, outputs[i].String())
 			}
 		}

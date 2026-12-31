@@ -81,25 +81,34 @@ Functional flows in `change_ac_test.go`:
 The hostile tests in `change_ac_hostile_test.go` apply the check a caller must
 make before relying on a change: every party of the new structure returned a
 blob without error, all `sid` values are equal, and every minimal signing set
-of the new structure produces a signature valid under the old public key. One
-quorum member H misbehaves at the transport level, in 2-of-3 and 3-of-5:
+of the new structure produces a signature valid under the old public key. They
+run in 2-of-3 and 3-of-5, and each case asserts which step of the check
+rejects the run. H is one quorum member:
 
 - H uses the blob of a different key generated under the same names
-- H runs two honest executions and splits the other parties between them
-- H flips the first, middle or last byte of each of its messages, or swaps its
-  final messages to two recipients; the recipient of the altered message
-  returns an error and no output
+- H runs two honest executions and splits the other parties between them, in
+  several partitions
+- H flips one byte of one of its messages, at 16 positions spread evenly over
+  each message (first and last byte included), or swaps its final messages to
+  two recipients; the recipient of the altered message returns an error and
+  no output
 - H withholds its final message from one recipient, which returns the context's
   error and no output
-- a second run hands one recipient the final messages of an earlier run; the
-  test pins that the recipient reproduces its earlier result and reports
-  success, and that only the `sid` comparison and signing expose it, so runs
-  must be kept apart by the transport
-- one party is given a different quorum, new structure or old structure and
-  returns an error
 
-No case passes the check, and no party other than H ends with a blob of a
-different key.
+Two more cases have no hostile quorum member:
+
+- a network replays to one recipient the final messages of an earlier run with
+  the same parties; the test pins that the recipient reproduces its earlier
+  result and reports success, and that its `sid` differs from the other
+  parties', so runs must be kept apart by the transport
+- one party, a quorum member or a new party, is given a different quorum, new
+  structure or old structure and returns an error
+
+In every case some party returns an error or the `sid` values differ, so no run
+gets as far as signing. No party other than H ends with a blob of a different
+key. The relay fails the test if a hook did not act on the expected messages,
+if a hook panics, or if a party fails with a network error other than its own
+deadline.
 
 `change_ac_process_test.go` runs each party of a 2-of-3 replacement in its own
 OS process (the test binary re-executed), connected through a loopback TCP

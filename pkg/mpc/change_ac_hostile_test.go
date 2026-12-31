@@ -5,16 +5,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 )
 
 // These tests play one hostile member H of the quorum that drives a change of
-// access structure and check what the honest parties can rely on. A run counts
+// access structure, a party given different inputs, or a network that replays
+// an earlier run, and check what the honest parties can rely on. A run counts
 // as agreed only if every party of the new structure returned a blob without
 // error, all their sids are equal, and every minimal signing set of the new
-// structure signs under the old public key (see changeAgreed).
+// structure signs under the old public key. No case here may get as far as
+// the signing step (see requireNotAgreed).
 
 // relayRoute identifies the sender of a message: a party and one of its
 // endpoints (a party driven by two executions has two), and the addressee.
@@ -23,9 +26,10 @@ type relayRoute struct {
 }
 
 // relayHook sees every message before delivery, with its ordinal on the
-// route, and returns the party to deliver it to and the bytes to deliver
-// (nil drops it). It runs under the relay's lock.
-type relayHook func(route relayRoute, ord int, msg []byte) (to int, deliver []byte)
+// route, and returns the party to deliver it to, the bytes to deliver (nil
+// drops it) and whether it altered, dropped, rerouted or replaced the
+// message. It runs under the relay's lock.
+type relayHook func(route relayRoute, ord int, msg []byte) (to int, deliver []byte, hit bool)
 
 // hostileRelay is an in-memory network with a hook on every message. A
 // message to a party is delivered to each of that party's endpoints.
@@ -35,6 +39,10 @@ type hostileRelay struct {
 	endpoints []int
 	hook      relayHook
 	ords      map[relayRoute]int
+	// hits counts the messages the hook acted on; hookPanic keeps a panic
+	// raised by the hook, which the run reports as a test failure.
+	hits      int
+	hookPanic any
 	// queues holds the undelivered messages by (recipient, endpoint, sender).
 	queues map[[3]int][][]byte
 }
@@ -55,7 +63,21 @@ func (r *hostileRelay) send(route relayRoute, msg []byte) error {
 	r.ords[route]++
 	to, deliver := route.to, append([]byte(nil), msg...)
 	if r.hook != nil {
-		to, deliver = r.hook(route, ord, deliver)
+		var hit, panicked bool
+		func() {
+			defer func() {
+				if p := recover(); p != nil {
+					r.hookPanic, panicked = p, true
+				}
+			}()
+			to, deliver, hit = r.hook(route, ord, deliver)
+		}()
+		if panicked {
+			return errors.New("relay: hook panicked")
+		}
+		if hit {
+			r.hits++
+		}
 	}
 	if deliver == nil {
 		return nil
@@ -129,9 +151,9 @@ func newRecordingHook() *recordingHook {
 	return &recordingHook{sent: map[relayRoute][][]byte{}}
 }
 
-func (h *recordingHook) hook(route relayRoute, _ int, msg []byte) (int, []byte) {
+func (h *recordingHook) hook(route relayRoute, _ int, msg []byte) (int, []byte, bool) {
 	h.sent[route] = append(h.sent[route], append([]byte(nil), msg...))
-	return route.to, msg
+	return route.to, msg, false
 }
 
 // changeACInput is one party's arguments to the change.
@@ -213,51 +235,77 @@ func (f *hostileFixture) run(t *testing.T, ctx context.Context, s changeACScheme
 		}
 	}
 	wg.Wait()
+
+	// The relay returns no error on a valid route, so a network failure
+	// other than a party's own deadline comes from the test, not the library.
+	if relay.hookPanic != nil {
+		t.Fatalf("relay hook panicked: %v", relay.hookPanic)
+	}
+	for party, partyResults := range results {
+		for endpoint, result := range partyResults {
+			if kind := errorKind(result.err); kind == "network-failure" || strings.HasPrefix(kind, "error: ") {
+				t.Fatalf("party %s endpoint %d failed in the test harness: %v", f.labels[party], endpoint, result.err)
+			}
+		}
+	}
 	return results
 }
 
-// runSingle runs one execution per party on a relay with hook.
-func (f *hostileFixture) runSingle(t *testing.T, ctx context.Context, s changeACScheme, hook relayHook, input func(party int) changeACInput) []partyResult {
+// runSingle runs one execution per party on a relay with hook and returns
+// the results and the number of messages the hook acted on.
+func (f *hostileFixture) runSingle(t *testing.T, ctx context.Context, s changeACScheme, hook relayHook, input func(party int) changeACInput) ([]partyResult, int) {
 	t.Helper()
 	endpoints := make([]int, len(f.jobNames))
 	for i := range endpoints {
 		endpoints[i] = 1
 	}
-	byEndpoint := f.run(t, ctx, s, newHostileRelay(endpoints, hook), input)
+	relay := newHostileRelay(endpoints, hook)
+	byEndpoint := f.run(t, ctx, s, relay, input)
 	results := make([]partyResult, len(byEndpoint))
 	for i, partyResults := range byEndpoint {
 		results[i] = partyResults[0]
 	}
-	return results
+	return results, relay.hits
 }
 
-// changeAgreed applies the agreement check to results indexed like jobNames.
-func (f *hostileFixture) changeAgreed(t *testing.T, s changeACScheme, results []partyResult) bool {
+func requireHookHits(t *testing.T, got, want int) {
 	t.Helper()
-	blobs := make(map[string][]byte, len(f.jobNames))
-	var sid []byte
-	for i, result := range results {
-		if result.err != nil || len(result.blob) == 0 || len(result.sid) == 0 {
-			return false
-		}
-		if sid == nil {
-			sid = result.sid
-		} else if !bytes.Equal(sid, result.sid) {
-			return false
-		}
-		blobs[f.jobNames[i]] = result.blob
+	if got < want {
+		t.Fatalf("the hook acted on %d messages, want at least %d", got, want)
 	}
-	for _, signers := range f.signingSets {
-		if !signVerifies(t, failingRunContext(t), s, f.publicKey, f.newAccess, signers, blobs) {
-			return false
-		}
-	}
-	return true
 }
 
-// requireNotAgreed fails if the run passes the agreement check or if a party
-// other than untrusted (-1 for none) holds a blob of a key other than the old one.
-func (f *hostileFixture) requireNotAgreed(t *testing.T, s changeACScheme, results []partyResult, untrusted int) {
+// agreementFailure is why a run does not pass the agreement check.
+type agreementFailure string
+
+const (
+	partyFailed agreementFailure = "a party returned an error"
+	sidsDiffer  agreementFailure = "sid values differ"
+	// reachesSigning means every party succeeded with equal sids, so only
+	// signing could still reject the run.
+	reachesSigning agreementFailure = "every party succeeded with equal sids"
+)
+
+// agreementFailureOf applies the first two steps of the agreement check to
+// results indexed like jobNames.
+func agreementFailureOf(results []partyResult) agreementFailure {
+	for _, result := range results {
+		if result.err != nil || len(result.blob) == 0 || len(result.sid) == 0 {
+			return partyFailed
+		}
+	}
+	for _, result := range results[1:] {
+		if !bytes.Equal(result.sid, results[0].sid) {
+			return sidsDiffer
+		}
+	}
+	return reachesSigning
+}
+
+// requireNotAgreed fails unless the agreement check rejects the run for want
+// before the signing step, and if a party other than untrusted (-1 for none)
+// holds a blob of a key other than the old one.
+func (f *hostileFixture) requireNotAgreed(t *testing.T, s changeACScheme, results []partyResult, untrusted int, want agreementFailure) {
 	t.Helper()
 	for i, result := range results {
 		if i == untrusted || result.blob == nil {
@@ -271,8 +319,8 @@ func (f *hostileFixture) requireNotAgreed(t *testing.T, s changeACScheme, result
 			t.Fatalf("party %s holds a blob of a different key", f.labels[i])
 		}
 	}
-	if f.changeAgreed(t, s, results) {
-		t.Fatalf("the run passed the agreement check: %s", f.describe(results))
+	if got := agreementFailureOf(results); got != want {
+		t.Fatalf("agreement check: got %q, want %q: %s", got, want, f.describe(results))
 	}
 }
 
@@ -320,7 +368,7 @@ func errorKind(err error) string {
 func (f *hostileFixture) hostileSendCounts(t *testing.T, s changeACScheme) map[int]int {
 	t.Helper()
 	recorder := newRecordingHook()
-	results := f.runSingle(t, testContext(t), s, recorder.hook, f.input)
+	results, _ := f.runSingle(t, testContext(t), s, recorder.hook, f.input)
 	requireChanged(t, s, results, f.jobNames, f.jobNames, f.publicKey)
 	counts := map[int]int{}
 	for party := range f.jobNames {
@@ -340,49 +388,70 @@ func TestChangeACHostileWrongKey(t *testing.T) {
 		if bytes.Equal(otherPublicKey, f.publicKey) {
 			t.Fatal("a second key generation produced the same public key")
 		}
-		results := f.runSingle(t, failingRunContext(t), s, nil, func(party int) changeACInput {
+		results, _ := f.runSingle(t, failingRunContext(t), s, nil, func(party int) changeACInput {
 			in := f.input(party)
 			if party == f.hostile {
 				in.oldBlob = otherBlobs[f.jobNames[party]]
 			}
 			return in
 		})
-		f.requireNotAgreed(t, s, results, f.hostile)
+		f.requireNotAgreed(t, s, results, f.hostile, partyFailed)
 	})
 }
 
 func TestChangeACHostileTwoRuns(t *testing.T) {
 	forEachHostileFixture(t, "two-runs", func(t *testing.T, s changeACScheme, f *hostileFixture) {
-		// H's two executions share H's inbox; every other party talks to
-		// one of them, alternating, so the other quorum members and the
-		// remaining recipients are split between the two.
-		execution := make(map[int]int, len(f.jobNames))
-		endpoints := make([]int, len(f.jobNames))
-		next := 0
-		for party := range f.jobNames {
-			endpoints[party] = 1
-			if party != f.hostile {
-				execution[party] = next
-				next = 1 - next
-			}
+		// Each partition lists, by label, the parties that talk to H's
+		// execution 1; every other party talks to execution 0. Both
+		// executions receive everything sent to H.
+		partitions := [][]string{{"n"}}
+		if len(f.jobNames) == 5 {
+			partitions = [][]string{{"c", "n2"}, {"n2"}, {"n1", "n2"}}
 		}
-		endpoints[f.hostile] = 2
-		relay := newHostileRelay(endpoints, func(route relayRoute, _ int, msg []byte) (int, []byte) {
-			if route.from == f.hostile && route.endpoint != execution[route.to] {
-				return route.to, nil
-			}
-			return route.to, msg
-		})
-		byEndpoint := f.run(t, failingRunContext(t), s, relay, f.input)
-		for hostileExecution := range 2 {
-			results := make([]partyResult, len(byEndpoint))
-			for party, partyResults := range byEndpoint {
-				results[party] = partyResults[0]
-			}
-			results[f.hostile] = byEndpoint[f.hostile][hostileExecution]
-			f.requireNotAgreed(t, s, results, f.hostile)
+		for _, second := range partitions {
+			t.Run("execution 1 to "+strings.Join(second, ","), func(t *testing.T) {
+				execution := make(map[int]int, len(f.jobNames))
+				endpoints := make([]int, len(f.jobNames))
+				for party, label := range f.labels {
+					endpoints[party] = 1
+					if slices.Contains(second, label) {
+						execution[party] = 1
+					}
+				}
+				endpoints[f.hostile] = 2
+				relay := newHostileRelay(endpoints, func(route relayRoute, _ int, msg []byte) (int, []byte, bool) {
+					if route.from == f.hostile && route.endpoint != execution[route.to] {
+						return route.to, nil, true
+					}
+					return route.to, msg, false
+				})
+				byEndpoint := f.run(t, failingRunContext(t), s, relay, f.input)
+				// Each execution sends its first-round message to every
+				// other quorum member before it receives anything, and one
+				// of the two copies is dropped.
+				requireHookHits(t, relay.hits, len(f.quorum)-1)
+				for hostileExecution := range 2 {
+					results := make([]partyResult, len(byEndpoint))
+					for party, partyResults := range byEndpoint {
+						results[party] = partyResults[0]
+					}
+					results[f.hostile] = byEndpoint[f.hostile][hostileExecution]
+					f.requireNotAgreed(t, s, results, f.hostile, partyFailed)
+				}
+			})
 		}
 	})
+}
+
+// tamperPositions is how many byte positions of each of H's messages are
+// flipped: spread evenly over the message, first and last byte included.
+const tamperPositions = 16
+
+// tamperOffset returns the position-th of tamperPositions offsets in a
+// message of length bytes. Lengths vary between runs, so it is computed from
+// the message being sent.
+func tamperOffset(position, length int) int {
+	return position * (length - 1) / (tamperPositions - 1)
 }
 
 func TestChangeACHostileTamper(t *testing.T) {
@@ -390,26 +459,19 @@ func TestChangeACHostileTamper(t *testing.T) {
 		sent := f.hostileSendCounts(t, s)
 		for to := range f.jobNames {
 			for ord := range sent[to] {
-				// Message lengths vary between runs, so the position is
-				// taken from the message being sent.
-				for _, position := range []struct {
-					name   string
-					offset func(length int) int
-				}{
-					{name: "first", offset: func(int) int { return 0 }},
-					{name: "middle", offset: func(length int) int { return length / 2 }},
-					{name: "last", offset: func(length int) int { return length - 1 }},
-				} {
-					t.Run(fmt.Sprintf("to %s message %d %s byte", f.labels[to], ord, position.name), func(t *testing.T) {
+				for position := range tamperPositions {
+					t.Run(fmt.Sprintf("to %s message %d position %d", f.labels[to], ord, position), func(t *testing.T) {
 						t.Parallel()
-						results := f.runSingle(t, failingRunContext(t), s, func(route relayRoute, gotOrd int, msg []byte) (int, []byte) {
+						results, hits := f.runSingle(t, failingRunContext(t), s, func(route relayRoute, gotOrd int, msg []byte) (int, []byte, bool) {
 							if route.from == f.hostile && route.to == to && gotOrd == ord {
-								msg[position.offset(len(msg))] ^= 0x01
+								msg[tamperOffset(position, len(msg))] ^= 0x01
+								return route.to, msg, true
 							}
-							return route.to, msg
+							return route.to, msg, false
 						}, f.input)
+						requireHookHits(t, hits, 1)
 						f.requireRefused(t, results, to)
-						f.requireNotAgreed(t, s, results, f.hostile)
+						f.requireNotAgreed(t, s, results, f.hostile, partyFailed)
 					})
 				}
 			}
@@ -419,15 +481,16 @@ func TestChangeACHostileTamper(t *testing.T) {
 		t.Run(fmt.Sprintf("final messages to %s and %s swapped", f.labels[first], f.labels[second]), func(t *testing.T) {
 			t.Parallel()
 			swapped := map[int]int{first: second, second: first}
-			results := f.runSingle(t, failingRunContext(t), s, func(route relayRoute, ord int, msg []byte) (int, []byte) {
+			results, hits := f.runSingle(t, failingRunContext(t), s, func(route relayRoute, ord int, msg []byte) (int, []byte, bool) {
 				if other, ok := swapped[route.to]; ok && route.from == f.hostile && ord == sent[route.to]-1 {
-					return other, msg
+					return other, msg, true
 				}
-				return route.to, msg
+				return route.to, msg, false
 			}, f.input)
+			requireHookHits(t, hits, 2)
 			f.requireRefused(t, results, first)
 			f.requireRefused(t, results, second)
-			f.requireNotAgreed(t, s, results, f.hostile)
+			f.requireNotAgreed(t, s, results, f.hostile, partyFailed)
 		})
 	})
 }
@@ -436,17 +499,18 @@ func TestChangeACHostileWithholds(t *testing.T) {
 	forEachHostileFixture(t, "withholds", func(t *testing.T, s changeACScheme, f *hostileFixture) {
 		sent := f.hostileSendCounts(t, s)
 		target := len(f.jobNames) - 1
-		results := f.runSingle(t, failingRunContext(t), s, func(route relayRoute, ord int, msg []byte) (int, []byte) {
+		results, hits := f.runSingle(t, failingRunContext(t), s, func(route relayRoute, ord int, msg []byte) (int, []byte, bool) {
 			if route.from == f.hostile && route.to == target && ord == sent[target]-1 {
-				return route.to, nil
+				return route.to, nil, true
 			}
-			return route.to, msg
+			return route.to, msg, false
 		}, f.input)
+		requireHookHits(t, hits, 1)
 		result := results[target]
 		if !errors.Is(result.err, context.DeadlineExceeded) || result.blob != nil || result.sid != nil {
 			t.Fatalf("party %s: want the context's error and no output, got %s", f.labels[target], f.describe(results))
 		}
-		f.requireNotAgreed(t, s, results, f.hostile)
+		f.requireNotAgreed(t, s, results, f.hostile, partyFailed)
 	})
 }
 
@@ -454,18 +518,19 @@ func TestChangeACStaleFinalMessages(t *testing.T) {
 	forEachHostileFixture(t, "stale", func(t *testing.T, s changeACScheme, f *hostileFixture) {
 		target := len(f.jobNames) - 1
 		recorder := newRecordingHook()
-		first := f.runSingle(t, testContext(t), s, recorder.hook, f.input)
+		first, _ := f.runSingle(t, testContext(t), s, recorder.hook, f.input)
 		requireChanged(t, s, first, f.jobNames, f.jobNames, f.publicKey)
 
 		// The second run is honest except that the relay hands the target
 		// every quorum member's final message of the first run.
-		second := f.runSingle(t, failingRunContext(t), s, func(route relayRoute, ord int, msg []byte) (int, []byte) {
+		second, hits := f.runSingle(t, testContext(t), s, func(route relayRoute, ord int, msg []byte) (int, []byte, bool) {
 			stale := recorder.sent[relayRoute{from: route.from, to: route.to}]
 			if route.to == target && ord == len(stale)-1 {
-				return route.to, append([]byte(nil), stale[ord]...)
+				return route.to, append([]byte(nil), stale[ord]...), true
 			}
-			return route.to, msg
+			return route.to, msg, false
 		}, f.input)
+		requireHookHits(t, hits, len(f.quorum))
 
 		// Pins the library's behavior: the target reproduces its result of
 		// the first run and reports success, so only the sid comparison and
@@ -493,10 +558,13 @@ func TestChangeACStaleFinalMessages(t *testing.T) {
 			blobs[f.jobNames[i]] = result.blob
 		}
 		signers := append(append([]string(nil), f.quorum[1:]...), f.jobNames[target])
-		if signVerifies(t, failingRunContext(t), s, f.publicKey, f.newAccess, signers, blobs) {
-			t.Fatal("the target's stale blob signed with the second run's blobs")
+		signed := runSign(t, failingRunContext(t), s, f.newAccess, signers, blobs)
+		for i, result := range signed {
+			if !errors.Is(result.err, ErrProtocolFailure) || result.blob != nil {
+				t.Fatalf("signer %s with the target's stale blob: want a protocol failure and no signature, got %v", signers[i], result.err)
+			}
 		}
-		f.requireNotAgreed(t, s, second, -1)
+		f.requireNotAgreed(t, s, second, -1, sidsDiffer)
 	})
 }
 
@@ -517,7 +585,7 @@ func TestChangeACDifferentInputs(t *testing.T) {
 			for _, deviating := range []int{f.hostile, len(f.jobNames) - 1} {
 				t.Run(variant.name+" at "+f.labels[deviating], func(t *testing.T) {
 					t.Parallel()
-					results := f.runSingle(t, failingRunContext(t), s, nil, func(party int) changeACInput {
+					results, _ := f.runSingle(t, failingRunContext(t), s, nil, func(party int) changeACInput {
 						in := f.input(party)
 						if party == deviating {
 							variant.modify(&in)
@@ -525,7 +593,7 @@ func TestChangeACDifferentInputs(t *testing.T) {
 						return in
 					})
 					f.requireRefused(t, results, deviating)
-					f.requireNotAgreed(t, s, results, -1)
+					f.requireNotAgreed(t, s, results, -1, partyFailed)
 				})
 			}
 		}

@@ -225,25 +225,25 @@ func runSign(t *testing.T, ctx context.Context, s changeACScheme, access *Access
 
 var changeACTestMessage = []byte("change of access structure")
 
-// signVerifies reports whether every signer succeeded and the receiver's
-// signature verifies under publicKey.
-func signVerifies(t *testing.T, ctx context.Context, s changeACScheme, publicKey []byte, access *AccessStructure, signers []string, blobs map[string][]byte) bool {
+// requireSigns fails unless every signer succeeds within the test context
+// and the receiver's signature verifies under publicKey.
+func requireSigns(t *testing.T, s changeACScheme, publicKey []byte, access *AccessStructure, signers []string, blobs map[string][]byte) {
 	t.Helper()
-	results := runSign(t, ctx, s, access, signers, blobs)
-	for _, result := range results {
+	results := runSign(t, testContext(t), s, access, signers, blobs)
+	for i, result := range results {
 		if result.err != nil {
-			return false
+			t.Fatalf("signing set %v: signer %d: %v", signers, i, result.err)
 		}
 	}
-	return s.verify(publicKey, s.message(changeACTestMessage), results[0].blob)
+	if !s.verify(publicKey, s.message(changeACTestMessage), results[0].blob) {
+		t.Fatalf("signing set %v produced a signature that is not valid under the old public key", signers)
+	}
 }
 
 func requireSignsWithEverySet(t *testing.T, s changeACScheme, publicKey []byte, access *AccessStructure, signingSets [][]string, blobs map[string][]byte) {
 	t.Helper()
 	for _, signers := range signingSets {
-		if !signVerifies(t, testContext(t), s, publicKey, access, signers, blobs) {
-			t.Fatalf("signing set %v did not produce a signature valid under the old public key", signers)
-		}
+		requireSigns(t, s, publicKey, access, signers, blobs)
 	}
 }
 
@@ -439,9 +439,7 @@ func TestECDSAMPChangeACOldAndNewSharesDoNotSign(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				signers := []string{a, b}
-				if !signVerifies(t, testContext(t), s, publicKey, tc.access, signers, tc.blobs) {
-					t.Fatal("the blobs of this structure did not produce a valid signature")
-				}
+				requireSigns(t, s, publicKey, tc.access, signers, tc.blobs)
 				results := runSign(t, failingRunContext(t), s, tc.access, signers, mixed)
 				for i, result := range results {
 					if result.blob != nil {

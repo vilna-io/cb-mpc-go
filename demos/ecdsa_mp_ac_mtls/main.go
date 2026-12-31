@@ -88,7 +88,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("refresh stage addresses: %v", err)
 	}
-	refreshResult, err := democommon.RunECDSAMPACRefresh(ctx, cfg.self, partyNames, refreshStageAddrs, tlsConfig, access, quorumPartyNames, sidOut, acKeyBlob)
+	refreshResult, err := democommon.RunECDSAMPACRefresh(ctx, cfg.self, partyNames, refreshStageAddrs, tlsConfig, access, quorumPartyNames, acKeyBlob)
 	if err != nil {
 		log.Fatalf("refresh ac: %v", err)
 	}

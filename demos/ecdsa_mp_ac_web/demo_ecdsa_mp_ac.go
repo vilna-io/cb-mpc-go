@@ -140,7 +140,7 @@ func RunECDSAMPACDKG(ctx context.Context, self int, partyNames []string, partyAd
 }
 
 // RunECDSAMPACRefresh runs the AC refresh stage for one party.
-func RunECDSAMPACRefresh(ctx context.Context, self int, partyNames []string, partyAddrs []string, tlsConfig *tls.Config, access *mpc.AccessStructure, quorumPartyNames []string, sidIn []byte, acKeyBlob []byte) (*ECDSAMPACRefreshResult, error) {
+func RunECDSAMPACRefresh(ctx context.Context, self int, partyNames []string, partyAddrs []string, tlsConfig *tls.Config, access *mpc.AccessStructure, quorumPartyNames []string, acKeyBlob []byte) (*ECDSAMPACRefreshResult, error) {
 	transport, err := newReadyStageTransport(ctx, self, partyAddrs, tlsConfig, nil)
 	if err != nil {
 		return nil, fmt.Errorf("create refresh transport: %w", err)
@@ -152,7 +152,7 @@ func RunECDSAMPACRefresh(ctx context.Context, self int, partyNames []string, par
 		PartyNames: append([]string(nil), partyNames...),
 		Transport:  transport,
 	}
-	sidOut, refreshedKeyBlob, err := mpc.ECDSAMPRefreshAC(ctx, job, sidIn, acKeyBlob, access, quorumPartyNames)
+	sidOut, refreshedKeyBlob, err := mpc.ECDSAMPRefreshAC(ctx, job, nil, acKeyBlob, access, quorumPartyNames)
 	if err != nil {
 		return nil, err
 	}

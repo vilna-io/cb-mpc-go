@@ -189,7 +189,7 @@ func (a *app) runRefresh(ctx context.Context, workflow *workflowState) error {
 	if err != nil {
 		return err
 	}
-	result, err := RunECDSAMPACRefresh(ctx, a.cfg.self, workflow.PartyNames, stageAddrs, a.tlsConfig, access, workflow.QuorumPartyNames, workflow.CurrentSID, workflow.CurrentKeyBlob)
+	result, err := RunECDSAMPACRefresh(ctx, a.cfg.self, workflow.PartyNames, stageAddrs, a.tlsConfig, access, workflow.QuorumPartyNames, workflow.CurrentKeyBlob)
 	if err != nil {
 		return err
 	}

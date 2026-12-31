@@ -57,6 +57,54 @@ Active negative coverage for shipped test helpers and selected failure modes:
 These tests intentionally focus on wrapper-visible behavior rather than making
 claims about Byzantine fault tolerance or upstream protocol proofs.
 
+### `pkg/mpc/change_ac_test.go`, `change_ac_hostile_test.go`, `change_ac_process_test.go`
+
+Coverage of `ECDSAMPChangeAC` and `EdDSAMPChangeAC`. Every test runs for both
+schemes (secp256k1 ECDSA and Ed25519 EdDSA).
+
+Functional flows in `change_ac_test.go`:
+
+- 2-of-3 with one leaf replaced and 3-of-5 with two leaves replaced: every
+  party ends with the same `sid`, every new blob carries the old public key,
+  and every signing set of the new structure produces a valid signature
+- an active quorum member that leaves the structure gets no blob, while an old
+  leaf outside the quorum passes its blob and keeps a share
+- "required AND 1 of 2": replacing the optional leaf works; replacing the
+  required leaf is refused with a bad-argument error by every party before any
+  message is sent
+- a new party that reuses a lost leaf's name is refused and gets no output,
+  while the quorum still reports local success
+- an old blob and a new blob do not sign together under either structure
+- argument validation: a quorum name outside the job, a missing structure, and
+  an old leaf without its blob
+
+The hostile tests in `change_ac_hostile_test.go` apply the check a caller must
+make before relying on a change: every party of the new structure returned a
+blob without error, all `sid` values are equal, and every minimal signing set
+of the new structure produces a signature valid under the old public key. One
+quorum member H misbehaves at the transport level, in 2-of-3 and 3-of-5:
+
+- H uses the blob of a different key generated under the same names
+- H runs two honest executions and splits the other parties between them
+- H flips the first, middle or last byte of each of its messages, or swaps its
+  final messages to two recipients; the recipient of the altered message
+  returns an error and no output
+- H withholds its final message from one recipient, which returns the context's
+  error and no output
+- a second run hands one recipient the final messages of an earlier run; the
+  test pins that the recipient reproduces its earlier result and reports
+  success, and that only the `sid` comparison and signing expose it, so runs
+  must be kept apart by the transport
+- one party is given a different quorum, new structure or old structure and
+  returns an error
+
+No case passes the check, and no party other than H ends with a blob of a
+different key.
+
+`change_ac_process_test.go` runs each party of a 2-of-3 replacement in its own
+OS process (the test binary re-executed), connected through a loopback TCP
+router, and applies the same check. It is skipped under `-short`.
+
 ### `internal/cgo/binding_hardening_test.go`
 
 Boundary and hardening coverage for the CGO layer:

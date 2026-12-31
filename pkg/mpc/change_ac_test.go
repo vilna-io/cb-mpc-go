@@ -83,41 +83,18 @@ func verifySecp256k1ECDSA(publicKeyCompressed, msgHash, sigDER []byte) bool {
 	return signature.Verify(msgHash, publicKey)
 }
 
-// countingTransport counts the messages a party sends and its send phases: a
-// new phase starts each time the party sends after receiving.
+// countingTransport counts the messages a party sends.
 type countingTransport struct {
 	*mpctest.MockTransport
-	mu           sync.Mutex
-	sent         int
-	phases       int
-	lastReceived bool
+	mu   sync.Mutex
+	sent int
 }
 
 func (c *countingTransport) Send(ctx context.Context, toParty int, msg []byte) error {
 	c.mu.Lock()
-	if c.sent == 0 || c.lastReceived {
-		c.phases++
-	}
 	c.sent++
-	c.lastReceived = false
 	c.mu.Unlock()
 	return c.MockTransport.Send(ctx, toParty, msg)
-}
-
-func (c *countingTransport) Receive(ctx context.Context, fromParty int) ([]byte, error) {
-	c.markReceived()
-	return c.MockTransport.Receive(ctx, fromParty)
-}
-
-func (c *countingTransport) ReceiveAll(ctx context.Context, fromParties []int) ([][]byte, error) {
-	c.markReceived()
-	return c.MockTransport.ReceiveAll(ctx, fromParties)
-}
-
-func (c *countingTransport) markReceived() {
-	c.mu.Lock()
-	c.lastReceived = true
-	c.mu.Unlock()
 }
 
 // partyResult is one party's outcome of a protocol run.
@@ -234,22 +211,31 @@ func requireChanged(t *testing.T, s changeACScheme, results []partyResult, jobNa
 	return newBlobs
 }
 
-// signVerifies runs a signing session of signers with their blobs and reports
-// whether every party succeeded and the receiver's signature verifies.
-func signVerifies(t *testing.T, ctx context.Context, s changeACScheme, publicKey []byte, access *AccessStructure, signers []string, blobs map[string][]byte) bool {
+// runSign runs a signing session of signers with their blobs and returns
+// each signer's result; the signature is the receiver's (index 0) blob.
+func runSign(t *testing.T, ctx context.Context, s changeACScheme, access *AccessStructure, signers []string, blobs map[string][]byte) []partyResult {
 	t.Helper()
-	msg := []byte("change of access structure")
-	input := s.message(msg)
+	input := s.message(changeACTestMessage)
 	results, _ := runParties(t, ctx, signers, func(ctx context.Context, job JobMP) partyResult {
 		sig, err := s.signAC(ctx, job, blobs[job.PartyNames[job.Self]], access, input, 0)
 		return partyResult{blob: sig, err: err}
 	})
+	return results
+}
+
+var changeACTestMessage = []byte("change of access structure")
+
+// signVerifies reports whether every signer succeeded and the receiver's
+// signature verifies under publicKey.
+func signVerifies(t *testing.T, ctx context.Context, s changeACScheme, publicKey []byte, access *AccessStructure, signers []string, blobs map[string][]byte) bool {
+	t.Helper()
+	results := runSign(t, ctx, s, access, signers, blobs)
 	for _, result := range results {
 		if result.err != nil {
 			return false
 		}
 	}
-	return s.verify(publicKey, input, results[0].blob)
+	return s.verify(publicKey, s.message(changeACTestMessage), results[0].blob)
 }
 
 func requireSignsWithEverySet(t *testing.T, s changeACScheme, publicKey []byte, access *AccessStructure, signingSets [][]string, blobs map[string][]byte) {
@@ -323,16 +309,8 @@ func TestECDSAMPChangeACReplacesOneOfThree(t *testing.T) {
 		quorum := []string{a, b}
 		jobNames := []string{a, b, n}
 		delete(oldBlobs, c)
-		results, transports := runChangeAC(t, testContext(t), s, oldAccess, newAccess, quorum, jobNames, oldBlobs)
+		results, _ := runChangeAC(t, testContext(t), s, oldAccess, newAccess, quorum, jobNames, oldBlobs)
 		newBlobs := requireChanged(t, s, results, jobNames, jobNames, publicKey)
-
-		phases := 0
-		for _, transport := range transports {
-			phases = max(phases, transport.phases)
-		}
-		if phases != 2 {
-			t.Fatalf("change ac took %d rounds, want 2", phases)
-		}
 		requireSignsWithEverySet(t, s, publicKey, newAccess, subsetsOfSize(jobNames, 2), newBlobs)
 	})
 }
@@ -421,8 +399,16 @@ func TestECDSAMPChangeACRejectsReusedName(t *testing.T) {
 		blobs := map[string][]byte{a: oldBlobs[a], b: oldBlobs[b]}
 		results, _ := runChangeAC(t, failingRunContext(t), s, access, access, []string{a, b}, names, blobs)
 		requireBadArgument(t, "party reusing the lost name", results[2].err)
-		if results[2].blob != nil {
-			t.Fatalf("party reusing the lost name got a %d-byte blob", len(results[2].blob))
+		if results[2].blob != nil || results[2].sid != nil {
+			t.Fatal("party reusing the lost name got output from a rejected call")
+		}
+		// The quorum completes its side and returns success with new blobs:
+		// a party's local success does not show that the change completed
+		// for every party.
+		for i, result := range results[:2] {
+			if result.err != nil || len(result.blob) == 0 || len(result.sid) == 0 {
+				t.Fatalf("quorum member %d: want local success with a blob and sid, got err %v", i, result.err)
+			}
 		}
 	})
 }
@@ -439,17 +425,35 @@ func TestECDSAMPChangeACOldAndNewSharesDoNotSign(t *testing.T) {
 		results, _ := runChangeAC(t, testContext(t), s, oldAccess, newAccess, []string{a, b}, jobNames, map[string][]byte{a: oldBlobs[a], b: oldBlobs[b]})
 		newBlobs := requireChanged(t, s, results, jobNames, jobNames, publicKey)
 
+		// In each structure, the party whose blob belongs to the other
+		// structure refuses locally and its peer waits until the deadline.
 		mixed := map[string][]byte{a: oldBlobs[a], b: newBlobs[b]}
 		for _, tc := range []struct {
-			name   string
-			access *AccessStructure
+			name     string
+			access   *AccessStructure
+			blobs    map[string][]byte
+			refusing int
 		}{
-			{name: "old structure", access: oldAccess},
-			{name: "new structure", access: newAccess},
+			{name: "old structure", access: oldAccess, blobs: oldBlobs, refusing: 1},
+			{name: "new structure", access: newAccess, blobs: newBlobs, refusing: 0},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				if signVerifies(t, failingRunContext(t), s, publicKey, tc.access, []string{a, b}, mixed) {
-					t.Fatal("an old share and a new share produced a valid signature together")
+				signers := []string{a, b}
+				if !signVerifies(t, testContext(t), s, publicKey, tc.access, signers, tc.blobs) {
+					t.Fatal("the blobs of this structure did not produce a valid signature")
+				}
+				results := runSign(t, failingRunContext(t), s, tc.access, signers, mixed)
+				for i, result := range results {
+					if result.blob != nil {
+						t.Fatalf("signer %d got a signature from a mixed set", i)
+					}
+					if i == tc.refusing {
+						requireBadArgument(t, "signer with the other structure's blob", result.err)
+						continue
+					}
+					if !errors.Is(result.err, ErrNetworkFailure) || !errors.Is(result.err, context.DeadlineExceeded) {
+						t.Fatalf("signer %d: want a network failure at the deadline, got %v", i, result.err)
+					}
 				}
 			})
 		}

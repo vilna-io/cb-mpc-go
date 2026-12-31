@@ -4,8 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 CB_MPC_DIR="$REPO_ROOT/cb-mpc"
-export CBMPC_OPENSSL_ROOT="${CBMPC_OPENSSL_ROOT:-/usr/local/opt/openssl@3.5.10}"
-bash "$SCRIPT_DIR/prepare_native.sh"
+export CBMPC_OPENSSL_ROOT="${CBMPC_OPENSSL_ROOT:-/usr/local/opt/openssl@4.0.3}"
 
 CBMPC_SANITIZE_BUILD_DIR="${CBMPC_SANITIZE_BUILD_DIR:-$CB_MPC_DIR/build/sanitize-go}"
 CBMPC_SANITIZE_BUILD_TYPE="${CBMPC_SANITIZE_BUILD_TYPE:-Debug}"

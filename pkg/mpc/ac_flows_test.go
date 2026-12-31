@@ -69,7 +69,7 @@ func TestECDSAMPACFlow(t *testing.T) {
 	refreshedKeyBlobs := make([][]byte, len(sessions))
 	refreshedSIDOuts := make([][]byte, len(sessions))
 	runPerParty(t, sessions, func(idx int) error {
-		sidOut, refreshedKeyBlob, err := ECDSAMPRefreshAC(ctx, jobs[idx], sidOuts[idx], acKeyBlobs[idx], access, quorumPartyNames)
+		sidOut, refreshedKeyBlob, err := ECDSAMPRefreshAC(ctx, jobs[idx], nil, acKeyBlobs[idx], access, quorumPartyNames)
 		if err != nil {
 			return fmt.Errorf("refresh ac: %w", err)
 		}
@@ -233,7 +233,7 @@ func TestEdDSAMPACFlow(t *testing.T) {
 	refreshedKeyBlobs := make([][]byte, len(sessions))
 	refreshedSIDOuts := make([][]byte, len(sessions))
 	runPerParty(t, sessions, func(idx int) error {
-		sidOut, refreshedKeyBlob, err := EdDSAMPRefreshAC(ctx, jobs[idx], sidOuts[idx], acKeyBlobs[idx], access, quorumPartyNames)
+		sidOut, refreshedKeyBlob, err := EdDSAMPRefreshAC(ctx, jobs[idx], nil, acKeyBlobs[idx], access, quorumPartyNames)
 		if err != nil {
 			return fmt.Errorf("refresh ac: %w", err)
 		}
@@ -327,7 +327,7 @@ func TestSchnorrMPACFlow(t *testing.T) {
 	refreshedKeyBlobs := make([][]byte, len(sessions))
 	refreshedSIDOuts := make([][]byte, len(sessions))
 	runPerParty(t, sessions, func(idx int) error {
-		sidOut, refreshedKeyBlob, err := SchnorrMPRefreshAC(ctx, jobs[idx], sidOuts[idx], acKeyBlobs[idx], access, quorumPartyNames)
+		sidOut, refreshedKeyBlob, err := SchnorrMPRefreshAC(ctx, jobs[idx], nil, acKeyBlobs[idx], access, quorumPartyNames)
 		if err != nil {
 			return fmt.Errorf("refresh ac: %w", err)
 		}

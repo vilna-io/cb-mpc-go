@@ -9,7 +9,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 CB_MPC_DIR="$REPO_ROOT/cb-mpc"
 
 BUILD_TYPE="${1:-Release}"
-CBMPC_OPENSSL_ROOT="${CBMPC_OPENSSL_ROOT:-/usr/local/opt/openssl@3.5.10}"
+CBMPC_OPENSSL_ROOT="${CBMPC_OPENSSL_ROOT:-/usr/local/opt/openssl@4.0.3}"
 export CBMPC_OPENSSL_ROOT
 
 echo "Building cb-mpc C++ library (BUILD_TYPE=$BUILD_TYPE)..."
@@ -31,8 +31,6 @@ if [[ "${OSTYPE:-}" == "darwin"* ]] && [ ! -f "$CBMPC_OPENSSL_ROOT/lib/libcrypto
         bash "$REPO_ROOT/scripts/openssl/build-static-openssl-macos.sh"
     fi
 fi
-
-bash "$SCRIPT_DIR/prepare_native.sh"
 
 # Build cb-mpc library
 echo "Building cb-mpc library..."

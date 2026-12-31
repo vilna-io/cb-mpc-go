@@ -39,16 +39,18 @@ type hostileRelay struct {
 	endpoints []int
 	hook      relayHook
 	ords      map[relayRoute]int
-	// hits counts the messages the hook acted on; hookPanic keeps a panic
-	// raised by the hook, which the run reports as a test failure.
-	hits      int
-	hookPanic any
+	// hits counts the messages the hook acted on, in total and by sending
+	// endpoint; hookPanic keeps a panic raised by the hook, which the run
+	// reports as a test failure.
+	hits           int
+	hitsByEndpoint map[[2]int]int
+	hookPanic      any
 	// queues holds the undelivered messages by (recipient, endpoint, sender).
 	queues map[[3]int][][]byte
 }
 
 func newHostileRelay(endpoints []int, hook relayHook) *hostileRelay {
-	r := &hostileRelay{endpoints: endpoints, hook: hook, ords: map[relayRoute]int{}, queues: map[[3]int][][]byte{}}
+	r := &hostileRelay{endpoints: endpoints, hook: hook, ords: map[relayRoute]int{}, hitsByEndpoint: map[[2]int]int{}, queues: map[[3]int][][]byte{}}
 	r.cond = sync.NewCond(&r.mu)
 	return r
 }
@@ -77,6 +79,7 @@ func (r *hostileRelay) send(route relayRoute, msg []byte) error {
 		}
 		if hit {
 			r.hits++
+			r.hitsByEndpoint[[2]int{route.from, route.endpoint}]++
 		}
 	}
 	if deliver == nil {
@@ -328,8 +331,9 @@ func (f *hostileFixture) requireNotAgreed(t *testing.T, s changeACScheme, result
 func (f *hostileFixture) requireRefused(t *testing.T, results []partyResult, party int) {
 	t.Helper()
 	result := results[party]
-	if result.err == nil || result.blob != nil || result.sid != nil {
-		t.Fatalf("party %s: want an error and no output, got %s", f.labels[party], f.describe(results))
+	// A party that only ran out of time did not refuse anything.
+	if result.err == nil || errors.Is(result.err, context.DeadlineExceeded) || result.blob != nil || result.sid != nil {
+		t.Fatalf("party %s: want a refusal (an error other than its deadline) and no output, got %s", f.labels[party], f.describe(results))
 	}
 }
 
@@ -419,17 +423,23 @@ func TestChangeACHostileTwoRuns(t *testing.T) {
 					}
 				}
 				endpoints[f.hostile] = 2
+				// The hook routes every message of H: it delivers it to the
+				// parties of the sending execution and drops it otherwise.
 				relay := newHostileRelay(endpoints, func(route relayRoute, _ int, msg []byte) (int, []byte, bool) {
-					if route.from == f.hostile && route.endpoint != execution[route.to] {
+					if route.from != f.hostile {
+						return route.to, msg, false
+					}
+					if route.endpoint != execution[route.to] {
 						return route.to, nil, true
 					}
-					return route.to, msg, false
+					return route.to, msg, true
 				})
 				byEndpoint := f.run(t, failingRunContext(t), s, relay, f.input)
 				// Each execution sends its first-round message to every
-				// other quorum member before it receives anything, and one
-				// of the two copies is dropped.
-				requireHookHits(t, relay.hits, len(f.quorum)-1)
+				// other quorum member before it receives anything.
+				for hostileExecution := range 2 {
+					requireHookHits(t, relay.hitsByEndpoint[[2]int{f.hostile, hostileExecution}], len(f.quorum)-1)
+				}
 				for hostileExecution := range 2 {
 					results := make([]partyResult, len(byEndpoint))
 					for party, partyResults := range byEndpoint {
